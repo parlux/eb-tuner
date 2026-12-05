@@ -1,0 +1,183 @@
+<title>Half-Step Down Tuner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, a pedalboard tuner
+   IDEA a stompbox tuner: dark enamel housing, analogue needle, green "in tune" lamp
+   PICTURE the big needle gauge with the detected note, live
+   COLOUR graphite housing, warm white ink, signal green for in tune, amber for off
+   TYPE Space Grotesk for the note and title, Inter for text
+   LAYOUT title row, gauge full width, six string keys beneath; phone stacks the same */
+:root{color-scheme:light dark;--bg:light-dark(#eceae6,#0d0e10);--box:light-dark(#1c1d21,#17181b);--edge:light-dark(#2d2f35,#2a2c31);--ink:light-dark(#16171a,#ecebe7);--boxink:#f1efe9;--dim:#9b9a94;--ok:#21d07a;--warn:#ffb020;--hot:#ff5a3c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;padding-block:clamp(20px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+h1{font:700 clamp(30px,5vw,44px)/1.05 "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.sub{margin:0 0 20px;color:color-mix(in srgb,var(--ink) 70%,transparent)}
+.box{background:var(--box);color:var(--boxink);border:1px solid var(--edge);border-radius:22px;padding:clamp(16px,3vw,28px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.gauge{position:relative}
+.gauge svg{display:block;width:100%;height:auto}
+.readout{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:-6px;flex-wrap:wrap}
+.note{font:700 clamp(56px,11vw,96px)/1 "Space Grotesk",sans-serif;letter-spacing:-.03em}
+.note small{font-size:.4em;color:var(--dim);margin-left:4px}
+.meta{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.meta b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif;color:var(--boxink)}
+.lamp{width:14px;height:14px;border-radius:50%;background:#34363c;display:inline-block;vertical-align:middle;margin-right:8px;transition:background .15s,box-shadow .15s}
+.lamp.on{background:var(--ok);box-shadow:0 0 14px var(--ok)}
+.status{font-size:14px;color:var(--dim);margin-top:10px;min-height:1.5em}
+.strings{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:20px}
+.str{appearance:none;border:1px solid var(--edge);background:#232429;color:var(--boxink);border-radius:14px;padding:10px 4px;min-height:64px;cursor:pointer;font:inherit;text-align:center;transition:background .12s,border-color .12s}
+.str:hover{border-color:#4a4d55}
+.str:focus-visible,.btn:focus-visible,select:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.str b{display:block;font:700 22px/1.1 "Space Grotesk",sans-serif}
+.str span{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.str.active{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,#232429)}
+.str.locked{box-shadow:inset 0 0 0 2px var(--warn)}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px}
+.btn{appearance:none;border:0;border-radius:999px;padding:12px 22px;font:600 16px Inter,sans-serif;cursor:pointer;background:var(--ok);color:#06170e;min-height:44px}
+.btn.ghost{background:transparent;color:var(--boxink);border:1px solid var(--edge)}
+.btn:active{transform:translateY(1px)}
+label.cal{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--dim);margin-left:auto}
+select{font:16px Inter,sans-serif;background:#232429;color:var(--boxink);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
+.help{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px 28px;font-size:15px}
+.help p{margin:0}
+@media(max-width:600px){.strings{grid-template-columns:repeat(3,minmax(0,1fr))}label.cal{margin-left:0}}
+@media(prefers-reduced-motion:reduce){#needle{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <h1>Half-step down tuner</h1>
+  <p class="sub">E♭ A♭ D♭ G♭ B♭ E♭, every string a semitone below standard.</p>
+
+  <div class="box">
+    <div class="gauge">
+      <svg id="dial" viewBox="0 0 600 300" aria-hidden="true"></svg>
+    </div>
+    <div class="readout">
+      <div class="note" id="note">–</div>
+      <div class="meta"><b id="cents">— ¢</b><span id="hz">— Hz</span></div>
+    </div>
+    <div class="status"><span class="lamp" id="lamp"></span><span id="status">Press Start listening and pluck a string, or tap a string to hear its pitch.</span></div>
+
+    <div class="strings" id="strings"></div>
+
+    <div class="controls">
+      <button class="btn" id="go" type="button">Start listening</button>
+      <button class="btn ghost" id="mode" type="button">Mode: auto</button>
+      <label class="cal" for="a4">A4 =
+        <select id="a4"><option>436</option><option>438</option><option>439</option><option selected>440</option><option>441</option><option>442</option><option>444</option></select> Hz
+      </label>
+    </div>
+  </div>
+
+  <div class="help">
+    <p><b>Listening.</b> Pluck one string and let it ring. The needle shows how far off you are in cents; the lamp lights green within ±3¢.</p>
+    <p><b>Reference tones.</b> Tap a string key to hear its target pitch. If the mic is off, tune by ear to that tone.</p>
+    <p><b>Mode.</b> Auto picks the nearest string. Locked keeps the last string you tapped, which helps when a string is far out.</p>
+  </div>
+</div>
+
+<script>
+{
+const STR=[{n:'E♭',o:2,lab:'6th',m:39},{n:'A♭',o:2,lab:'5th',m:44},{n:'D♭',o:3,lab:'4th',m:49},{n:'G♭',o:3,lab:'3rd',m:54},{n:'B♭',o:3,lab:'2nd',m:58},{n:'E♭',o:4,lab:'1st',m:63}];
+const NAMES=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+let A4=440,locked=-1,mode='auto',ctx=null,analyser=null,buf=null,running=false,hist=[],lastHit=0;
+const $=id=>document.getElementById(id);
+const freqOf=m=>A4*2**((m-69)/12);
+
+// strings
+$('strings').innerHTML=STR.map((s,i)=>`<button class="str" type="button" data-i="${i}"><b>${s.n}<sub style="font-size:.5em">${s.o}</sub></b><span id="f${i}"></span><span style="display:block">${s.lab}</span></button>`).join('');
+function paintFreqs(){STR.forEach((s,i)=>$('f'+i).textContent=freqOf(s.m).toFixed(1)+' Hz')}
+paintFreqs();
+
+// dial
+const svg=$('dial');
+(function drawDial(){
+  const cx=300,cy=285,R=250;let t='';
+  for(let c=-50;c<=50;c+=5){
+    const a=(c/50)*60*Math.PI/180,big=c%25===0,r1=big?R-34:R-20;
+    const x1=cx+Math.sin(a)*r1,y1=cy-Math.cos(a)*r1,x2=cx+Math.sin(a)*R,y2=cy-Math.cos(a)*R;
+    const col=Math.abs(c)<=5?'var(--ok)':'#5b5e66';
+    t+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="${big?4:2}" stroke-linecap="round"/>`;
+    if(big){const lx=cx+Math.sin(a)*(R-58),ly=cy-Math.cos(a)*(R-58)+6;t+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="#9b9a94" font-size="18" text-anchor="middle" font-family="Inter,sans-serif">${c>0?'+'+c:c}</text>`}
+  }
+  t+=`<text x="70" y="120" fill="#9b9a94" font-size="18" font-family="Inter,sans-serif">flat</text><text x="530" y="120" fill="#9b9a94" font-size="18" text-anchor="end" font-family="Inter,sans-serif">sharp</text>`;
+  t+=`<g id="needle" style="transform-origin:300px 285px;transition:transform .12s ease-out"><line x1="300" y1="285" x2="300" y2="58" stroke="#f1efe9" stroke-width="4" stroke-linecap="round"/></g><circle cx="300" cy="285" r="13" fill="#f1efe9"/><circle cx="300" cy="285" r="5" fill="#1c1d21"/>`;
+  svg.innerHTML=t;
+})();
+function setNeedle(c){const d=Math.max(-50,Math.min(50,c))/50*60;$('needle').style.transform=`rotate(${d}deg)`}
+
+// audio
+function ensureCtx(){if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)()}if(ctx.state==='suspended')ctx.resume();return ctx}
+function pluck(f){
+  const c=ensureCtx(),t=c.currentTime,g=c.createGain(),lp=c.createBiquadFilter();
+  lp.type='lowpass';lp.frequency.setValueAtTime(f*8,t);lp.frequency.exponentialRampToValueAtTime(f*2,t+2.5);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.35,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+3);
+  [[1,'sawtooth',0.5],[1,'triangle',0.8]].forEach(([k,type,v])=>{const o=c.createOscillator(),og=c.createGain();o.type=type;o.frequency.value=f*k;og.gain.value=v;o.connect(og).connect(lp);o.start(t);o.stop(t+3.1)});
+  lp.connect(g).connect(c.destination);
+}
+
+$('strings').addEventListener('click',e=>{
+  const b=e.target.closest('.str');if(!b)return;const i=+b.dataset.i;
+  locked=i;pluck(freqOf(STR[i].m));
+  if(!running){showTarget(i);$('status').textContent=`Reference ${STR[i].n}${STR[i].o}: ${freqOf(STR[i].m).toFixed(2)} Hz`}
+  paintStrings(i);
+});
+$('mode').addEventListener('click',()=>{mode=mode==='auto'?'locked':'auto';$('mode').textContent='Mode: '+mode;if(mode==='locked'&&locked<0)locked=0;paintStrings(-1)});
+$('a4').addEventListener('change',e=>{A4=+e.target.value;paintFreqs()});
+
+function paintStrings(active){document.querySelectorAll('.str').forEach((b,i)=>{b.classList.toggle('active',i===active);b.classList.toggle('locked',mode==='locked'&&i===locked)})}
+function showTarget(i){$('note').innerHTML=`${STR[i].n}<small>${STR[i].o}</small>`}
+
+$('go').addEventListener('click',async()=>{
+  if(running){stop();return}
+  try{
+    ensureCtx();
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=4096;src.connect(analyser);
+    buf=new Float32Array(analyser.fftSize);running=true;window._stream=stream;
+    $('go').textContent='Stop';$('status').textContent='Listening… pluck a string.';requestAnimationFrame(loop);
+  }catch(err){
+    $('status').textContent='The microphone isn’t available here. Open this page in Chrome, Safari or Firefox to tune by mic, or tap a string to tune by ear.';
+  }
+});
+function stop(){running=false;try{window._stream.getTracks().forEach(t=>t.stop())}catch(e){}$('go').textContent='Start listening';$('lamp').classList.remove('on')}
+
+// YIN pitch detection
+function yin(x,sr){
+  let rms=0;for(let i=0;i<x.length;i++)rms+=x[i]*x[i];rms=Math.sqrt(rms/x.length);if(rms<0.008)return -1;
+  const maxT=Math.floor(sr/60),minT=Math.floor(sr/1000),W=x.length-maxT,d=new Float32Array(maxT+1);
+  for(let t=minT;t<=maxT;t++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+t];s+=v*v}d[t]=s}
+  let run=0,T=-1;const cm=new Float32Array(maxT+1);
+  for(let t=1;t<=maxT;t++){run+=d[t];cm[t]=t<minT?1:d[t]*t/(run||1)}
+  for(let t=minT;t<maxT;t++){if(cm[t]<0.12){while(t+1<maxT&&cm[t+1]<cm[t])t++;T=t;break}}
+  if(T<0)return -1;
+  const a=cm[T-1],b=cm[T],c=cm[T+1],p=(a-c)/(2*(a-2*b+c))||0;
+  return sr/(T+p);
+}
+function loop(){
+  if(!running)return;
+  analyser.getFloatTimeDomainData(buf);
+  const f=yin(buf,ctx.sampleRate),now=performance.now();
+  if(f>0){
+    hist.push(f);if(hist.length>5)hist.shift();
+    const fm=[...hist].sort((a,b)=>a-b)[hist.length>>1];lastHit=now;
+    let i=locked;
+    if(mode==='auto'){let best=1e9;STR.forEach((s,k)=>{const dc=Math.abs(1200*Math.log2(fm/freqOf(s.m)));if(dc<best){best=dc;i=k}})}
+    const cents=1200*Math.log2(fm/freqOf(STR[i].m));
+    showTarget(i);paintStrings(i);setNeedle(cents);
+    $('cents').textContent=(cents>0?'+':'')+cents.toFixed(1)+' ¢';
+    $('hz').textContent=fm.toFixed(2)+' Hz → '+freqOf(STR[i].m).toFixed(2);
+    const ok=Math.abs(cents)<=3;$('lamp').classList.toggle('on',ok);
+    $('cents').style.color=ok?'var(--ok)':Math.abs(cents)<=15?'var(--warn)':'var(--hot)';
+    const nn=Math.round(12*Math.log2(fm/A4))+69;
+    $('status').textContent=ok?'In tune.':Math.abs(cents)>100?`Hearing ${NAMES[nn%12]}${Math.floor(nn/12)-1}, far from ${STR[i].n}. Tune ${cents>0?'down':'up'}.`:(cents>0?'Sharp: tune down.':'Flat: tune up.');
+  }else if(now-lastHit>1200){hist=[];$('lamp').classList.remove('on')}
+  requestAnimationFrame(loop);
+}
+setNeedle(0);
+}
+</script>
